@@ -1,0 +1,4 @@
+httpx
+PyGithub
+python-dotenv
+flask

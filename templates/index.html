@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Code Reviewer</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f6f8fa;
+      color: #1f2328;
+      margin: 0;
+      padding: 24px;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+    h1 { margin: 0 0 16px; font-size: 24px; }
+    .card {
+      background: #fff;
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    label { display: block; font-weight: 600; margin: 12px 0 6px; font-size: 14px; }
+    input[type=text], input[type=password], input[type=number], select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      font-size: 14px;
+      font-family: inherit;
+    }
+    .row { display: flex; gap: 16px; }
+    .row > div { flex: 1; }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+    .checkbox-row label { margin: 0; font-weight: 500; }
+    button {
+      margin-top: 16px;
+      background: #1f883d;
+      color: white;
+      border: 0;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button:hover { background: #1a7f37; }
+    .error {
+      background: #ffebe9;
+      border: 1px solid #ff8182;
+      color: #82071e;
+      padding: 12px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+    }
+    .summary {
+      background: #ddf4ff;
+      border: 1px solid #54aeff;
+      padding: 12px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid #eaeef2;
+      font-size: 14px;
+      vertical-align: top;
+    }
+    th { background: #f6f8fa; font-weight: 600; }
+    tr.skipped { color: #6e7781; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .sev-low { background: #ddf4ff; color: #0969da; }
+    .sev-medium { background: #fff8c5; color: #9a6700; }
+    .sev-high { background: #ffe7d6; color: #b35900; }
+    .sev-critical { background: #ffd7d5; color: #82071e; }
+    .post-yes { color: #1a7f37; font-weight: 600; }
+    .post-no { color: #6e7781; }
+    code { background: #eaeef2; padding: 1px 6px; border-radius: 4px; font-size: 13px; }
+    .muted { color: #6e7781; font-size: 13px; }
+
+    /* Severity-colored finding rows in the results table */
+    tr.finding td { border-left: 6px solid transparent; }
+    tr.finding td:first-child { border-left-width: 6px; }
+    tr.finding-critical td { background: #fff5f5; }
+    tr.finding-critical td:first-child { border-left-color: #cf222e; }
+    tr.finding-high td { background: #fff8f1; }
+    tr.finding-high td:first-child { border-left-color: #d1242f; }
+    tr.finding-medium td { background: #fffbe6; }
+    tr.finding-medium td:first-child { border-left-color: #bf8700; }
+    tr.finding-low td { background: #f1f8ff; }
+    tr.finding-low td:first-child { border-left-color: #0969da; }
+    tr.finding.skipped td { opacity: 0.75; }
+
+    /* Section heading separators */
+    .section-title {
+      font-size: 14px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #57606a;
+      margin: 28px 0 10px;
+    }
+
+    /* Help section */
+    .help-card { background: linear-gradient(180deg, #fff 0%, #f6f8fa 100%); }
+    .help-card h2 {
+      margin: 0 0 4px;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .help-card h2 .pill {
+      background: #0969da;
+      color: white;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+    }
+    .help-card p.intro { color: #57606a; margin: 4px 0 16px; font-size: 14px; }
+    table.help th, table.help td { vertical-align: top; }
+    table.help th {
+      background: #1f2328;
+      color: #fff;
+      font-weight: 600;
+      font-size: 13px;
+      letter-spacing: 0.3px;
+    }
+    table.help th:first-child { border-top-left-radius: 6px; }
+    table.help th:last-child  { border-top-right-radius: 6px; }
+    table.help tr:nth-child(even) td { background: #fafbfc; }
+    table.help td { font-size: 13px; line-height: 1.45; }
+    table.help td.field {
+      font-weight: 600;
+      white-space: nowrap;
+      width: 130px;
+      color: #1f2328;
+    }
+    table.help td.example { white-space: nowrap; }
+    table.help ol { margin: 4px 0 4px 18px; padding: 0; }
+    table.help ol li { margin-bottom: 4px; }
+    table.help a { color: #0969da; text-decoration: none; }
+    table.help a:hover { text-decoration: underline; }
+    .sev-table th { background: #f6f8fa; color: #1f2328; }
+    .sev-table td { font-size: 13px; }
+    .tip {
+      margin-top: 16px;
+      background: #fff8c5;
+      border-left: 4px solid #d4a72c;
+      padding: 10px 14px;
+      border-radius: 4px;
+      font-size: 13px;
+      color: #4d3800;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>AI Pull Request Reviewer</h1>
+
+    <div class="card">
+      <form method="POST" autocomplete="off">
+        <label for="token">GitHub Token</label>
+        <input type="password" id="token" name="token" placeholder="ghp_... or github_pat_..." required />
+        <div class="muted">Used only for this request. Not stored.</div>
+
+        <div class="row">
+          <div>
+            <label for="repo_name">Repository</label>
+            <input type="text" id="repo_name" name="repo_name"
+                   placeholder="owner/repo" value="{{ form.repo_name }}" required />
+          </div>
+          <div>
+            <label for="pr_number">PR Number</label>
+            <input type="number" id="pr_number" name="pr_number" min="1"
+                   value="{{ form.pr_number }}" required />
+          </div>
+        </div>
+
+        <label for="min_severity">Minimum severity to post</label>
+        <select id="min_severity" name="min_severity">
+          <option value="low"      {% if form.min_severity == 'low' %}selected{% endif %}>Low (post everything)</option>
+          <option value="medium"   {% if form.min_severity == 'medium' %}selected{% endif %}>Medium</option>
+          <option value="high"     {% if form.min_severity == 'high' %}selected{% endif %}>High</option>
+          <option value="critical" {% if form.min_severity == 'critical' %}selected{% endif %}>Critical</option>
+        </select>
+
+        <div class="checkbox-row">
+          <input type="checkbox" id="post_to_github" name="post_to_github"
+                 {% if form.post_to_github %}checked{% endif %} />
+          <label for="post_to_github">Post review comments back to the PR</label>
+        </div>
+
+        <button type="submit">Review PR</button>
+      </form>
+    </div>
+
+    <div id="results">
+      {% if error %}
+        <div class="error"><strong>Error:</strong> {{ error }}</div>
+      {% endif %}
+
+      {% if result %}
+        <div class="section-title">PR Review Results</div>
+        <div class="card">
+          <div class="summary">
+            Reviewed <strong>{{ result.files_reviewed }}</strong> file(s).
+            Found <strong>{{ result.all_findings|length }}</strong> issue(s).
+            Inline-postable: <strong>{{ result.inline_count }}</strong>.
+            Fallback: <strong>{{ result.fallback_count }}</strong>.
+            {% if result.posted.inline or result.posted.fallback %}
+              <br/>Posted to GitHub:
+              {% if result.posted.inline %}{{ result.posted.inline }} inline comment(s){% endif %}
+              {% if result.posted.fallback %}{% if result.posted.inline %}, {% endif %}1 summary comment{% endif %}.
+            {% endif %}
+          </div>
+
+          {% if result.all_findings %}
+            <table>
+              <thead>
+                <tr>
+                  <th>File</th>
+                  <th>Line</th>
+                  <th>Severity</th>
+                  <th>Category</th>
+                  <th>Comment</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for f in result.all_findings %}
+                  <tr class="finding finding-{{ f.severity }} {% if not f.post %}skipped{% endif %}">
+                    <td><code>{{ f.filename }}</code></td>
+                    <td>{{ f.line }}</td>
+                    <td><span class="badge sev-{{ f.severity }}">{{ f.severity }}</span></td>
+                    <td>{{ f.category }}</td>
+                    <td>{{ f.comment }}</td>
+                    <td>
+                      {% if f.post %}
+                        <span class="post-yes">posted</span>
+                      {% else %}
+                        <span class="post-no">skipped</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          {% else %}
+            <p class="muted">No findings returned by the model.</p>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="section-title">Need help?</div>
+    <div class="card help-card">
+      <h2><span class="pill">Help</span> How to fill the form</h2>
+      <p class="intro">Each field is explained below with an example. If you get stuck, follow the linked steps.</p>
+
+      <table class="help">
+        <thead>
+          <tr>
+            <th style="width: 130px;">Field</th>
+            <th>What it is &amp; how to get it</th>
+            <th style="width: 280px;">Example</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="field">GitHub Token</td>
+            <td>
+              A <strong>Personal Access Token (PAT)</strong> that lets the app read the PR diff and (optionally) post comments on your behalf.
+              <ol>
+                <li>Open <a href="https://github.com/settings/tokens" target="_blank" rel="noopener">https://github.com/settings/tokens</a>.</li>
+                <li>Click <strong>Generate new token (classic)</strong>.</li>
+                <li>Give it a name, set an expiration, and check the <code>repo</code> scope (covers private repos and PR comments).</li>
+                <li>Click <strong>Generate token</strong> and copy the value &mdash; you cannot view it again.</li>
+                <li>If the repo is in a SAML-protected org (e.g. <code>ABC</code>), click <strong>Configure SSO</strong> next to the token and authorize the org.</li>
+              </ol>
+              Paste the value into the form field. It is used only for this request and never stored.
+            </td>
+            <td class="example"><code>ghp_AbCd1234EfGh5678IjKl</code></td>
+          </tr>
+          <tr>
+            <td class="field">Repository</td>
+            <td>
+              The repo's slug in the form <code>owner/repo</code>. The owner can be a user or an organization.
+              <ol>
+                <li>Open the repository in your browser.</li>
+                <li>Copy the part of the URL after <code>github.com/</code>.</li>
+                <li>Drop any trailing <code>.git</code>, <code>/pulls</code>, or extra path segments.</li>
+              </ol>
+              It is case&#8209;sensitive and must contain exactly one <code>/</code>.
+            </td>
+            <td class="example"><code>ABC/XYZ</code></td>
+          </tr>
+          <tr>
+            <td class="field">PR Number</td>
+            <td>
+              The numeric ID of the pull request you want reviewed.
+              <ol>
+                <li>Open the PR in GitHub.</li>
+                <li>Look at the URL: <code>.../pull/<strong>559</strong></code>, or the title bar shows <code>#559</code>.</li>
+                <li>Enter just the number &mdash; no <code>#</code> prefix.</li>
+              </ol>
+            </td>
+            <td class="example"><code>559</code></td>
+          </tr>
+          <tr>
+            <td class="field">Minimum severity</td>
+            <td>
+              Filter for which findings get <em>posted</em> to GitHub. Anything <strong>at or above</strong> the threshold is posted; lower-severity findings are still shown in the results table but skipped. See the severity guide below.
+            </td>
+            <td class="example">
+              <span class="badge sev-high">High</span> &nbsp;(recommended default)
+            </td>
+          </tr>
+          <tr>
+            <td class="field">Post to PR</td>
+            <td>
+              Checkbox. <strong>Unchecked</strong> = dry run; results are only shown on this page. <strong>Checked</strong> = the app posts inline review comments to the actual PR on GitHub.
+              Use unchecked for the first run on any PR to verify the output before commenting publicly.
+            </td>
+            <td class="example">
+              <code>&#9744;</code> dry run<br/>
+              <code>&#9745;</code> post comments
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 style="margin-top: 24px;"><span class="pill">Severity</span> What each level means</h2>
+      <table class="help sev-table">
+        <thead>
+          <tr>
+            <th style="width: 110px;">Level</th>
+            <th>Meaning</th>
+            <th>Typical examples</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="badge sev-critical">Critical</span></td>
+            <td>Breaks production, loses data, or exposes secrets. Must fix before merging.</td>
+            <td>Hard-coded credentials, SQL injection, missing auth on a destructive endpoint.</td>
+          </tr>
+          <tr>
+            <td><span class="badge sev-high">High</span></td>
+            <td>Real bug, security risk, or significant performance issue. Should fix before merge.</td>
+            <td><code>NullPointerException</code> path, missing input validation, N+1 query in a loop.</td>
+          </tr>
+          <tr>
+            <td><span class="badge sev-medium">Medium</span></td>
+            <td>Code quality / maintainability concern. Worth fixing but not blocking.</td>
+            <td>Function too long, missing error handling for unlikely case, magic strings.</td>
+          </tr>
+          <tr>
+            <td><span class="badge sev-low">Low</span></td>
+            <td>Style, naming, or nit-level suggestion.</td>
+            <td>Variable could be more descriptive, redundant comment, minor formatting.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="tip">
+        <strong>Tip:</strong> Start with severity <strong>High</strong> and the <em>Post to PR</em> checkbox <strong>unchecked</strong>. Review the output table first, then re-submit with the checkbox enabled when you're happy with the findings.
+      </div>
+    </div>
+  </div>
+</body>
+</html>
