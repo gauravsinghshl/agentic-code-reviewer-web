@@ -1,12 +1,21 @@
 import asyncio
 import json
+import logging
+
 from services.llm_service import LocalLLM
+
+logger = logging.getLogger(__name__)
 
 
 class CodeReviewAgent:
 
     def __init__(self):
         self.llm = LocalLLM()
+        logger.debug("CodeReviewAgent initialized")
+
+    async def aclose(self):
+        """Release LLM HTTP resources. Safe to call multiple times."""
+        await self.llm.aclose()
 
     async def review_diff(self, diff: str):
 
@@ -27,7 +36,9 @@ GitHub Diff:
 Return feedback in bullet points.
 """
 
+        logger.info("review_diff: requesting LLM review (diff_chars=%d)", len(diff))
         review = await self.llm.generate(prompt)
+        logger.info("review_diff: received review (chars=%d)", len(review) if review else 0)
 
         return review
 
@@ -37,6 +48,11 @@ Return feedback in bullet points.
         Each finding: {"line": int, "severity": str, "category": str, "comment": str}
         where line is the line number in the NEW version of the file.
         """
+
+        logger.info(
+            "review_file: starting (filename=%s, patch_chars=%d)",
+            filename, len(patch) if patch else 0,
+        )
 
         prompt = f"""
 You are a senior software engineer reviewing one file in a GitHub pull request.
@@ -69,17 +85,31 @@ issues. Do not include explanation outside the JSON.
         try:
             data = json.loads(raw)
         except (json.JSONDecodeError, TypeError):
+            logger.warning(
+                "review_file: LLM returned non-JSON for %s (raw_preview=%r)",
+                filename, (raw or "")[:300],
+            )
             return []
 
         findings = data.get("findings", []) if isinstance(data, dict) else []
+        if not isinstance(data, dict):
+            logger.warning(
+                "review_file: LLM JSON for %s was not an object (type=%s)",
+                filename, type(data).__name__,
+            )
         cleaned = []
         for f in findings:
             if not isinstance(f, dict):
+                logger.debug("review_file: skipping non-dict finding: %r", f)
                 continue
             line = f.get("line")
             try:
                 line = int(line)
             except (TypeError, ValueError):
+                logger.debug(
+                    "review_file: skipping finding with invalid line=%r in %s",
+                    line, filename,
+                )
                 continue
             cleaned.append({
                 "line": line,
@@ -87,4 +117,8 @@ issues. Do not include explanation outside the JSON.
                 "category": str(f.get("category", "issue")).lower(),
                 "comment": str(f.get("comment", "")).strip(),
             })
+        logger.info(
+            "review_file: done (filename=%s, raw_findings=%d, kept=%d)",
+            filename, len(findings), len(cleaned),
+        )
         return cleaned
